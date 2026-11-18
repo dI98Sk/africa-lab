@@ -25,11 +25,17 @@ SHORT_NAMES: dict[str, str] = {
     "NE.EXP.GNFS.KD": "exports",
     "NE.EXP.GNFS.ZS": "exports_pct",
     "NY.GDP.TOTL.RT.ZS": "rents",
+    "NY.GDP.PETR.RT.ZS": "rents_oil",
+    "NY.GDP.NGAS.RT.ZS": "rents_gas",
+    "NY.GDP.COAL.RT.ZS": "rents_coal",
+    "NY.GDP.MINR.RT.ZS": "rents_mineral",
+    "NY.GDP.FRST.RT.ZS": "rents_forest",
     "NE.GDI.TOTL.ZS": "gdi",
     "SP.POP.TOTL": "pop",
 }
 # Словарь должен покрывать ровно те показатели, что мы скачиваем
 assert SHORT_NAMES.keys() == WDI_INDICATORS.keys()
+RENT_PARTS = ["rents_oil", "rents_gas", "rents_coal", "rents_mineral", "rents_forest"]
 
 
 def latest_snapshot() -> Path:
@@ -93,6 +99,13 @@ def _validate(df: pd.DataFrame) -> None:
     missing = set(SHORT_NAMES.values()) - set(sizes.index)
     if missing:
         raise ValueError(f"Нет показателей: {sorted(missing)}")
+
+    # Компоненты ренты должны складываться в общую ренту (где известны все пять)
+    w = df.pivot(index=["iso3", "year"], columns="indicator", values="value")
+    parts = w[RENT_PARTS].sum(axis=1, min_count=len(RENT_PARTS))
+    gap = (parts - w["rents"]).abs()
+    if (gap > 0.01).any():
+        raise ValueError(f"Сумма компонент ренты != rents:\n{gap[gap > 0.01].head()}")
 
 
 def to_wide(long: pd.DataFrame) -> pd.DataFrame:
