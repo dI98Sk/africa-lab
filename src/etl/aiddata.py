@@ -90,8 +90,15 @@ def summarize_amounts_by_year(loans: pl.DataFrame) -> pl.DataFrame:
     )
 
 
-def build_aiddata_panel(df: pl.DataFrame) -> pl.DataFrame:
-    """Полная сетка страна × год, счётчики и суммы с признаками полноты."""
+def build_aiddata_panel(
+        df: pl.DataFrame,
+        *,
+        apply_corrections: bool = True,
+) -> pl.DataFrame:
+    """Собрать панель с возможностью отключить исправления."""
+    if apply_corrections:
+        df = apply_reviewed_corrections(df)
+
     loans = select_africa_loans(df)
     keys = ["iso3", "year"]
     for column in ("AidData Record ID", "Recipient ISO-3", "Commitment Year"):
@@ -142,6 +149,16 @@ def build_aiddata_panel(df: pl.DataFrame) -> pl.DataFrame:
     ).height:
         raise ValueError("Несогласованные счётчики кредитов")
     return panel
+
+
+def apply_reviewed_corrections(df: pl.DataFrame) -> pl.DataFrame:
+    """Применить документированные исправления для GCDF 3.0."""
+    # 85217 и 91993 описывают один кредит AGTF.
+    # Сохраняем 91993: соглашение подписано в 2019 году.
+    # Основание и источники: notebooks/03_panel_analysis.ipynb.
+    return df.filter(
+        ~pl.col("AidData Record ID").is_in([85217])
+    )
 
 
 if __name__ == "__main__":
