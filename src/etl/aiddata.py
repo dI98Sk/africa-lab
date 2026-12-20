@@ -15,8 +15,7 @@ from src.etl.countries import AFRICA_ISO3, YEARS
 from src.etl.download import RAW, ROOT, read_manifest, sha256
 
 ARCHIVE = RAW / "AidDatas_Global_Chinese_Development_Finance_Dataset_Version_3_0.zip"
-OUT = ROOT / "data" / "interim" / "aiddata_panel.parquet"
-
+OUT_DIR = ROOT / "data" / "interim"
 
 def load_aiddata(path: Path = ARCHIVE) -> pl.DataFrame:
     """Проверить SHA-256 и прочитать XLSX внутри ZIP без распаковки на диск."""
@@ -157,14 +156,28 @@ def apply_reviewed_corrections(df: pl.DataFrame) -> pl.DataFrame:
     # Сохраняем 91993: соглашение подписано в 2019 году.
     # Основание и источники: notebooks/03_panel_analysis.ipynb.
     return df.filter(
-        ~pl.col("AidData Record ID").is_in([85217])
+        pl.col("AidData Record ID").is_null()
+        | ~pl.col("AidData Record ID").is_in([85217])
     )
 
 
 if __name__ == "__main__":
-    panel = build_aiddata_panel(load_aiddata())
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    panel.write_parquet(OUT)
-    print(f"{OUT}: {panel.height} строк, {panel.width} столбцов")
-    print(f"Все кредиты: {panel['loan_count'].sum()}, без Rescue: {panel['project_loan_count'].sum()}")
-    print(f"Полностью неизвестных сумм: {panel['known_amount_usd'].null_count()}")
+    raw = load_aiddata()
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+
+    for name, corrections in [
+        ("original", False),
+        ("corrected", True),
+    ]:
+        panel = build_aiddata_panel(
+            raw, apply_corrections=corrections
+        )
+        output = OUT_DIR / f"aiddata_panel_{name}.parquet"
+        panel.write_parquet(output)
+
+        print(
+            output.name,
+            panel.shape,
+            "записей без Rescue:",
+            panel["project_loan_count"].sum(),
+        )
